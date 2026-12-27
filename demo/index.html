@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<title>Sats, en textredigerare</title>
+<meta name="claude:search" content="Provsida för Sats, en textredigerare för webben byggd på Tiptap och Svelte. Man skriver i dokumentet, väljer block med snedstreck, ställer in variabla typsnitt med reglage, klistrar in från Word och får rensat, och låter Claude föreslå ändringar som godkänns en i taget, och lägger in bilder med alt-text. Vitt papper på rosa grund, med HTML, Markdown och CSS under. Finns på svenska och engelska. Liknar TinyMCE och Notion.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/familjen-grotesk@5.3.1/wght.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/fraunces@5.3.1/full.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/roboto-flex@5.3.1/full.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/newsreader@5.3.1/opsz.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/instrument-sans@5.3.1/standard.css">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffa3c7,#3d0f26);--ink:light-dark(#1c1018,#ffe9f1);--paper:light-dark(#fff,#1b1015);--mark:light-dark(#d10030,#ff6c88);--soft:light-dark(#ffe3ee,#55203a);--line:light-dark(#1c101826,#ffe9f12e)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 'Familjen Grotesk Variable',system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,3vw,44px) max(4vw,16px)}.in{max-width:1200px;margin:auto}
+h1.top{font-size:clamp(32px,4.4vw,50px);line-height:1.05;letter-spacing:-.02em;margin:0 0 6px}
+.head{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;justify-content:space-between}.head .tools{margin:0}
+h2.sec{font-size:26px;line-height:1.1;margin:0 0 6px}
+.lead{margin:0 0 20px;max-width:62ch}
+.lead b{font-weight:600}
+sats-editor{border-radius:10px;overflow:clip;--sats-min-height:460px}
+sats-editor:not(:defined)::before{content:'Hämtar redigeraren …';display:block;background:var(--paper);padding:48px;min-height:520px;border-radius:10px}
+.act{font:inherit;font-weight:600;min-height:44px;padding:0 16px;border:1.5px solid var(--ink);border-radius:6px;background:none;color:inherit;cursor:pointer}
+.act:hover{background:var(--soft)}.act[aria-pressed=true]{background:var(--ink);color:var(--paper)}
+.act:focus-visible{outline:3px solid var(--mark);outline-offset:2px}
+.tools{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;align-items:center}
+.out{background:var(--paper)}
+.out pre{margin:14px 0 0;padding:18px;background:var(--soft);border-radius:8px;overflow:auto;max-height:420px;white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.55 ui-monospace,Menlo,Consolas,monospace}
+.out .tools{margin-top:16px}.out .push{margin-left:auto}
+@media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
+</style>
+</head>
+<body>
+<section class="band"><div class="in">
+<div class="head"><h1 class="top">Sats</h1><div class="tools" role="group" aria-label="Språk / Language"><button class="act" data-lang="sv" lang="sv" aria-pressed="true">Svenska</button><button class="act" data-lang="en" lang="en" aria-pressed="false">English</button></div></div>
+<p class="lead" data-t="lead">En textredigerare utan verktygsrad. Markera text för att formatera, tryck <b>/</b> eller plusset för nya block, och dra i de sex prickarna för att flytta dem. <b>⌘K</b> hittar resten. Prova också <b>Typografi</b> och <b>Granska</b> längst ner. Texten är påhittad och slarvigt skriven med flit.</p>
+<sats-editor id="ed"></sats-editor>
+<div class="tools">
+<button class="act" id="word" data-t="word">Klistra in slarvig Word-text</button>
+<button class="act" id="again" data-t="again">Börja om</button>
+<span id="ai" role="status"></span>
+</div>
+</div></section>
+<section class="band out"><div class="in">
+<h2 class="sec" data-t="out">Det som kommer ut</h2>
+<p class="lead" data-t="same">Samma css klär texten i redigeraren och på den färdiga sidan. Förslag som väntar på svar följer inte med.</p>
+<div class="tools">
+<button class="act" data-out="html" aria-pressed="true">HTML</button>
+<button class="act" data-out="md" aria-pressed="false">Markdown</button>
+<button class="act" data-out="css" aria-pressed="false">CSS</button>
+<button class="act push" id="copy" data-t="copy">Kopiera</button>
+</div>
+<pre id="out" tabindex="0" aria-label="Resultat"></pre>
+</div></section>
+
+<script type="module">
+import { defaultTheme } from './sats.js'
+const $ = id => document.getElementById(id)
+const axis = (tag, min, max, value) => ({ tag, min, max, default: value })
+const fonts = [
+  { name: 'Fraunces', family: "'Fraunces Variable', Georgia, serif", axes: [axis('wght', 100, 900, 400), axis('SOFT', 0, 100, 0), axis('WONK', 0, 1, 0)] },
+  { name: 'Newsreader', family: "'Newsreader Variable', Georgia, serif", axes: [axis('wght', 200, 800, 400)] },
+  { name: 'Familjen Grotesk', family: "'Familjen Grotesk Variable', system-ui, sans-serif", axes: [axis('wght', 400, 700, 400)] },
+  { name: 'Instrument Sans', family: "'Instrument Sans Variable', system-ui, sans-serif", axes: [axis('wght', 400, 700, 400), axis('wdth', 75, 100, 100)] },
+  { name: 'Roboto Flex', family: "'Roboto Flex Variable', system-ui, sans-serif", axes: [axis('wght', 100, 1000, 400), axis('wdth', 25, 151, 100), axis('GRAD', -200, 150, 0), axis('YTLC', 416, 570, 514), axis('XTRA', 323, 603, 468)] },
+]
+const base = defaultTheme(fonts)
+const look = {
+  ...base,
+  text: { ...base.text, font: 'Newsreader', size: 20, axes: {} },
+  heading: { ...base.heading, font: 'Fraunces', scale: 1.36, leading: 1.05, tracking: -0.02, axes: { wght: 640, SOFT: 60 } },
+}
+const TEXT = { sv: `<h1>Kaféet som stänger när bullarna är slut</h1><p>Det är faktiskt så att det redan är kö när klockan är kvart över tio på förmiddagen. Kaféet öppnar i och för sig först kl. 11, men de som har varit här förut vet om att bullarna brukar ta slut inom loppet av 40-50 minuter.</p><h2>Ingen vill baka mer</h2><p>"Vi har fått frågan många gånger", säger Mona Ek, som är den som äger kaféet -- och som även är den som bakar. Hon har valt att fatta beslutet att inte utöka verksamheten i nuläget.</p><aside><p>En sats kanel bullar: 5 dl mjölk, 50 g jäst, 150 g smör och 12 timmar i kylen.</p></aside><table><tr><th>Sort</th><th>Bakas</th><th>Pris</th></tr><tr><td>Kanel</td><td>140 st</td><td>32 kr</td></tr><tr><td>Kardemumma</td><td>90 st</td><td>34 kr</td></tr><tr><td>Vanilj</td><td>45 st</td><td>36,50 kr</td></tr></table><p>I samband med att bullarna tar slut vänder hon på skylten. Då går hon hem, och det gör även gästerna.</p>`, en: `<h1>The café that shuts when the buns are gone</h1><p>It is actually the case that there is already a queue when the clock says a quarter past ten in the morning. The café does not open until 11 am as such, but those who have been here before are aware of the fact that the buns tend to run out within the space of 40-50 minutes.</p><h2>Nobody wants to bake more</h2><p>"We've been asked that many times", says Mona Ek, who is the person who owns the café -- and who is also the one doing the baking. She has made the decision not to expand the business at the present time.</p><aside><p>One batch of cinnamon buns: 500 ml milk, 50 g yeast, 150 g butter and 12 hours in the fridge.</p></aside><table><tr><th>Kind</th><th>Baked</th><th>Price</th></tr><tr><td>Cinnamon</td><td>140</td><td>£3.20</td></tr><tr><td>Cardamom</td><td>90</td><td>£3.40</td></tr><tr><td>Vanilla</td><td>45</td><td>£3.65</td></tr></table><p>At the point when the buns run out she turns the sign around. Then she goes home, and so does the guests.</p>` }
+const PAGE = {
+  sv: Object.fromEntries([...document.querySelectorAll('[data-t]')].map(el => [el.dataset.t, el.innerHTML])),
+  en: {
+    lead: 'A text editor without a toolbar. Select text to format it, press <b>/</b> or the plus for new blocks, and drag the six dots to move them. <b>⌘K</b> finds the rest. Try <b>Typography</b> and <b>Review</b> at the bottom, too. The text is made up, and badly written on purpose.',
+    word: 'Paste untidy text from Word', again: 'Start over', out: 'What comes out', copy: 'Copy',
+    same: 'The same CSS dresses the text in the editor and on the finished page. Suggestions waiting for an answer are not included.',
+  },
+}
+PAGE.sv.copied = 'Kopierat'; PAGE.en.copied = 'Copied'
+PAGE.sv.copyYourself = 'Markera och kopiera själv'; PAGE.en.copyYourself = 'Select and copy it yourself'
+PAGE.sv.noAI = 'Granska visas när sidan öppnas i Claude.'; PAGE.en.noAI = 'Review appears when the page is opened in Claude.'
+const KEY = /Mac|iP/.test(navigator.platform) ? '⌘K' : 'Ctrl+K'
+let lang = 'sv', untouched = true, noAI = false
+
+const WORD = { sv: `<html xmlns:o="urn:schemas-microsoft-com:office:office"><body><h2 style='margin-top:12pt'><span style='font-size:16pt;font-family:"Calibri Light";color:#2F5496'>Att ta med<o:p></o:p></span></h2><p class=MsoNormal style='margin-bottom:8pt'><span style='font-size:11pt;font-family:Calibri'>Listan "hänger" i köket - <span style='font-weight:bold'>läs den</span>.<o:p></o:p></span></p><p class=MsoNormal><o:p>&nbsp;</o:p></p><p class=MsoListParagraphCxSpFirst style='text-indent:-18pt;mso-list:l0 level1 lfo1'><![if !supportLists]><span style='mso-list:Ignore'>·<span>&nbsp;&nbsp;</span></span><![endif]>2 kg mjöl<o:p></o:p></p><p class=MsoListParagraphCxSpLast style='text-indent:-18pt;mso-list:l0 level1 lfo1'><![if !supportLists]><span style='mso-list:Ignore'>·<span>&nbsp;&nbsp;</span></span><![endif]>1-2 plåtar, 30x40 cm<o:p></o:p></p></body></html>`, en: `<html xmlns:o="urn:schemas-microsoft-com:office:office"><body><h2 style='margin-top:12pt'><span style='font-size:16pt;font-family:"Calibri Light";color:#2F5496'>What to bring<o:p></o:p></span></h2><p class=MsoNormal style='margin-bottom:8pt'><span style='font-size:11pt;font-family:Calibri'>It's "on the wall" in the kitchen - <span style='font-weight:bold'>read it</span>.<o:p></o:p></span></p><p class=MsoNormal><o:p>&nbsp;</o:p></p><p class=MsoListParagraphCxSpFirst style='text-indent:-18pt;mso-list:l0 level1 lfo1'><![if !supportLists]><span style='mso-list:Ignore'>·<span>&nbsp;&nbsp;</span></span><![endif]>2 kg flour<o:p></o:p></p><p class=MsoListParagraphCxSpLast style='text-indent:-18pt;mso-list:l0 level1 lfo1'><![if !supportLists]><span style='mso-list:Ignore'>·<span>&nbsp;&nbsp;</span></span><![endif]>2-3 trays, 30x40 cm<o:p></o:p></p></body></html>` }
+
+const ed = $('ed')
+let shown = 'html'
+const pretty = html => html.replace(/(<\/(?:h\d|ul|ol|li|aside|blockquote|pre|tr|table|div)>|<\/p>(?!<\/t[hd]>)|<(?:ul|ol|aside|blockquote|table|tbody)>)(?=<)/g, '$1\n')
+function draw() {
+  $('out').textContent = (shown === 'html' ? pretty(ed.getHTML()) : shown === 'md' ? ed.getMarkdown() : ed.getCSS()).replaceAll('\u00A0', '&nbsp;').replace(/(data:image\/\w+;base64,.{24})[^"')]+/g, '$1 …')
+}
+let timer
+const later = () => { clearTimeout(timer); timer = setTimeout(draw, 120) }
+
+function speak(next, text = false) {
+  lang = document.documentElement.lang = ed.lang = ed.locale = next
+  document.querySelectorAll('[data-t]').forEach(el => { el.innerHTML = PAGE[lang][el.dataset.t].replace('⌘K', KEY) })
+  document.querySelectorAll('[data-lang]').forEach(b => b.setAttribute('aria-pressed', b.dataset.lang === lang))
+  $('ai').textContent = noAI ? PAGE[lang].noAI : ''
+  // Your own words stay. Only the sample is swapped for the other sample.
+  if (text) { ed.getEditor().commands.setContent(TEXT[lang]); untouched = true }
+}
+document.querySelectorAll('[data-lang]').forEach(b => { b.onclick = () => speak(b.dataset.lang, untouched) })
+
+function start(saved = {}) {
+  speak(saved.lang ?? 'sv')
+  untouched = !saved.html || Object.values(TEXT).includes(saved.html)
+  ed.fonts = fonts
+  let theme = saved.theme ?? look
+  ed.theme = theme
+  ed.value = saved.html ?? TEXT[lang]
+  ed.addEventListener('change', () => { untouched = false; later() })
+  let pinned = ed.pinned = !!saved.pinned
+  ed.addEventListener('pin', e => { pinned = e.detail.pinned })
+  ed.addEventListener('theme', e => { theme = e.detail.theme; later() })
+  const ready = () => { draw(); window.claude?.hot?.snapshot(() => ({ html: ed.getHTML(), theme, lang, pinned })) }
+  ed.addEventListener('ready', ready, { once: true })
+  if (ed.getEditor?.()) ready()
+}
+const hot = window.claude?.hot
+if (hot?.ready) hot.ready(start)
+else start(hot?.data ?? {})
+
+$('again').onclick = () => { const e = ed.getEditor(); e.commands.rejectAllSuggestions(); e.commands.setContent(TEXT[lang]); untouched = true; scrollTo({ top: 0, behavior: 'smooth' }) }
+$('word').onclick = () => { const e = ed.getEditor(); e.chain().focus('end').splitBlock().run(); e.view.pasteHTML(WORD[lang]); e.commands.scrollIntoView() }
+document.querySelectorAll('[data-out]').forEach(b => { b.onclick = () => { shown = b.dataset.out; document.querySelectorAll('[data-out]').forEach(x => x.setAttribute('aria-pressed', x === b)); draw() } })
+$('copy').onclick = async () => { try { await navigator.clipboard.writeText(shown === 'html' ? ed.getHTML() : shown === 'md' ? ed.getMarkdown() : ed.getCSS()); $('copy').textContent = PAGE[lang].copied } catch { $('copy').textContent = PAGE[lang].copyYourself } setTimeout(() => { $('copy').textContent = PAGE[lang].copy }, 1800) }
+
+// A real site sends the file to its own storage. Here it is made smaller and kept in the page.
+ed.upload = async (file, { signal }) => {
+  const picture = await createImageBitmap(file)
+  const scale = Math.min(1, 1400 / picture.width)
+  const canvas = Object.assign(document.createElement('canvas'), { width: Math.round(picture.width * scale), height: Math.round(picture.height * scale) })
+  const paint = canvas.getContext('2d')
+  paint.fillStyle = '#fff'
+  paint.fillRect(0, 0, canvas.width, canvas.height)
+  paint.drawImage(picture, 0, 0, canvas.width, canvas.height)
+  await new Promise(r => setTimeout(r, 600))
+  signal.throwIfAborted()
+  return canvas.toDataURL('image/jpeg', 0.82)
+}
+
+const sample = await window.claude?.use?.('sample')
+if (sample) {
+  ed.suggest = async ({ prompt, signal }) => (await sample(prompt, { signal, cache: false })).text
+  if ((await sample.limits?.())?.images) ed.describe = async ({ prompt, image, signal }) => {
+    if (!image) throw new Error('Bilden går inte att läsa')
+    return (await sample(prompt, { images: [image], signal, cache: false })).text
+  }
+}
+else { noAI = true; $('ai').textContent = PAGE[lang].noAI }
+window.ed = ed
+</script>
+</body>
+</html>

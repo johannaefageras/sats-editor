@@ -1,0 +1,35 @@
+import sys,time
+from others import *
+d=make(sys.argv[1]); r=[0,0]
+def check(n,g,w):
+    good=w(g) if callable(w) else g==w; r[0 if good else 1]+=1; print('  ok  ' if good else '  FEL ',n,'' if good else repr(g)[:300])
+try:
+    d.set_window_size(1200,900); d.get(URL); time.sleep(2.5); print(sys.argv[1])
+    H=lambda:d.execute_script("return ed.getHTML().replaceAll('\\u00a0','_').replaceAll('&nbsp;','_').replaceAll('\\u2060','^')")
+    keys=lambda *k:(ActionChains(d).send_keys(*k).perform(),time.sleep(.2))
+    def clear(h='<p></p>'): d.execute_script("ed.getEditor().commands.setContent(arguments[0])",h); d.find_element(By.CSS_SELECTOR,'.sats-text').click(); time.sleep(.2)
+    B=lambda t:[b for b in d.find_elements(By.CSS_SELECTOR,'sats-editor button') if (b.get_attribute('aria-label') or b.text)==t][0]
+    clear(); keys('/rub'); keys(Keys.ARROW_DOWN); keys(Keys.ENTER); keys('Hej "du"'); check('/ ger rubrik',H(),'<h2>Hej ”du”</h2>')
+    clear(); keys('/fakta'); keys(Keys.ENTER); keys('kl. 10-12 idag'); check('faktaruta med typografi',H(),'<aside><p>kl._10–^12 idag</p></aside>')
+    clear('<p>fina</p>'); d.execute_script("ed.getEditor().chain().focus().selectAll().run()"); time.sleep(.3); B('Fet').click(); time.sleep(.2); check('fet via menyn',H(),'<p><strong>fina</strong></p>')
+    B('Länk').click(); time.sleep(.2); keys('a.se'); keys(Keys.ENTER); check('länk',H(),lambda x:'href="https://a.se"' in x)
+    d.execute_script("document.getElementById('again').click();document.getElementById('word').click()"); time.sleep(.4); check('Word',H(),lambda x:'<h2>Att ta med</h2>' in x and '<ul><li><p>2_kg mjöl' in x)
+    d.execute_script("ed.suggest=async()=>[{block:1,find:'faktiskt så att det redan',replace:'redan'}]"); time.sleep(.2); d.execute_script("document.getElementById('again').click();scrollTo(0,0)"); time.sleep(.3)
+    B('Granska').click(); time.sleep(.2); B('Klarspråk').click(); time.sleep(.6); d.find_element(By.CSS_SELECTOR,'.sats-yes').click(); time.sleep(.2); check('förslag godkänns',H(),lambda x:'<p>Det är redan är kö' in x)
+    B('Typografi').click(); time.sleep(.2); d.execute_script("const e=document.querySelector('[id$=size]');e.value=26;e.dispatchEvent(new Event('input',{bubbles:true}))"); time.sleep(.2); check('storlek',d.execute_script("return getComputedStyle(ed.querySelector('.sats-text')).fontSize"),'26px')
+    clear('<p>ett</p>'); d.execute_script("const f=new File([Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAASwAAADICAIAAADdvUsCAAACRUlEQVR4Xu3TMQ0AIADAMMAGuvCITIKKPa2BXZv37AF0VpcGPhNCzIQQMyHETAgxE0LMhBAzIcRMCDETQsyEEDMhxEwIMRNCzIQQMyHETAgxE0LMhBAzIcRMCDETQsyEEDMhxEwIMRNCzIQQMyHETAgxE0LMhBAzIcRMCDETQsyEEDMhxEwIMRNCzIQQMyHETAgxE0LMhBAzIcRMCDETQsyEEDMhxEwIMRNCzIQQMyHETAgxE0LMhBAzIcRMCDETQsyEEDMhxEwIMRNCzIQQMyHETAgxE0LMhBAzIcRMCDETQsyEEDMhxEwIMRNCzIQQMyHETAgxE0LMhBAzIcRMCDETQsyEEDMhxEwIMRNCzIQQMyHETAgxE0LMhBAzIcRMCDETQsyEEDMhxEwIMRNCzIQQMyHETAgxE0LMhBAzIcRMCDETQsyEEDMhxEwIMRNCzIQQMyHETAgxE0LMhBAzIcRMCDETQsyEEDMhxEwIMRNCzIQQMyHETAgxE0LMhBAzIcRMCDETQsyEEDMhxEwIMRNCzIQQMyHETAgxE0LMhBAzIcRMCDETQsyEEDMhxEwIMRNCzIQQMyHETAgxE0LMhBAzIcRMCDETQsyEEDMhxEwIMRNCzIQQMyHETAgxE0LMhBAzIcRMCDETQsyEEDMhxEwIMRNCzIQQMyHETAgxE0LMhBAzIcRMCDETQsyEEDMhxEwIMRNCzIQQMyHETAgxE0LMhBAzIcRMCDETQsyEEDMhxEwIMRNCzIQQMyHETAgxE0LMhBB73rsCqIqs9swAAAAASUVORK5CYII='),c=>c.charCodeAt(0))],'b.png',{type:'image/png'});const t=new DataTransfer();t.items.add(f);const e=new ClipboardEvent('paste',{clipboardData:t,bubbles:true,cancelable:true});if(!e.clipboardData?.files.length)Object.defineProperty(e,'clipboardData',{value:t});ed.querySelector('.sats-text').dispatchEvent(e)"); time.sleep(1.6)
+    P=lambda:d.execute_script("return ed.getHTML().replace(/data:image[^\\x22]+/g,'DATA')")
+    keys('Bildtext'); check('bild klistras in',P(),'<p>ett</p><figure><img src="DATA" width="300" height="200" loading="lazy"><figcaption>Bildtext</figcaption></figure>')
+    keys(Keys.ENTER,'efter'); check('Enter lämnar bildtexten',P(),lambda x:x.endswith('</figure><p>efter</p>'))
+    B('1 bild saknar alt-text').click(); time.sleep(.3); keys('En brun ruta',Keys.ENTER); check('alt-text',P(),lambda x:'alt="En brun ruta"' in x)
+    d.find_element(By.CSS_SELECTOR,'figure img').click(); time.sleep(.2); B('Liten').click(); check('liten',P(),lambda x:'data-size="small"' in x)
+    G=lambda:d.execute_script("return [...ed.querySelectorAll('tr')].map(r=>[...r.children].map(c=>c.textContent.replaceAll('\\u00a0','_')+(c.hasAttribute('data-numeric')?'#':'')).join('|'))")
+    clear('<p>Före</p><p></p>'); d.execute_script("ed.getEditor().commands.focus('end')"); time.sleep(.3); keys('/tab'); keys(Keys.ENTER)
+    for w in ('Vara','Antal','Pris','Bulle','12','35 kr','Kaffe','1 200','28,50 kr'): keys(w,Keys.TAB)
+    check('tabell med Tab',G(),lambda x:len(x)==4 and x[1]=='Bulle|12#|35_kr#' and x[2]=='Kaffe|1_200#|28,50_kr#')
+    B('Mer').click(); time.sleep(.2); d.save_screenshot(f'{SHOTS}sxt_{sys.argv[1]}.png'); B('Ta bort raden').click(); time.sleep(.2); check('ta bort raden',len(G()),3)
+    [c for c in d.find_elements(By.CSS_SELECTOR,'td') if c.text=='Kaffe'][0].click(); time.sleep(.3); B('Mer').click(); time.sleep(.2); B('Flytta upp').click(); time.sleep(.2); check('flytta rad',G(),lambda x:x[1].startswith('Kaffe'))
+    keys('X'); check('markören följer med raden',G(),lambda x:'X' in x[1] and 'X' not in x[2])
+    n=d.execute_script("return [...ed.querySelectorAll('td[data-numeric]')].map(e=>{const r=document.createRange();r.selectNodeContents(e);return [e.cellIndex,Math.round(r.getBoundingClientRect().right)]})"); check('samma högerkant',n,lambda x:len(x)==4 and len({r for c,r in x if c==1})==1 and len({r for c,r in x if c==2})==1)
+    d.save_screenshot(f'{SHOTS}sx_{sys.argv[1]}.png')
+finally: print(r[0],'ok',r[1],'fel'); d.quit()
